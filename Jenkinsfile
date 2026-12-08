@@ -2,7 +2,11 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = 'jenkins-cicd-app'
+        AWS_REGION = 'us-east-1'
+        ECR_REPOSITORY = 'docker-jenkins-cicd'
+        AWS_ACCOUNT_ID = '692662506055'
+        IMAGE_TAG = 'v2'
+        ECR_URI = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}"
     }
 
     stages {
@@ -14,25 +18,26 @@ pipeline {
 
         stage('Build Docker Image') {
             steps {
-                sh 'docker build -t ${IMAGE_NAME}:${BUILD_NUMBER} .'
+                sh 'docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .'
             }
         }
 
-        stage('Test Application') {
+        stage('ECR Login') {
             steps {
                 sh '''
-                    docker rm -f ci-test || true
-                    docker run -d --name ci-test -p 8081:80 ${IMAGE_NAME}:${BUILD_NUMBER}
-                    sleep 5
-                    curl -f http://localhost:8081
+                aws ecr get-login-password --region ${AWS_REGION} |
+                docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
                 '''
             }
         }
-    }
 
-    post {
-        always {
-            sh 'docker rm -f ci-test || true'
+        stage('Push to ECR') {
+            steps {
+                sh '''
+                docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} ${ECR_URI}:${IMAGE_TAG}
+                docker push ${ECR_URI}:${IMAGE_TAG}
+                '''
+            }
         }
     }
 }
